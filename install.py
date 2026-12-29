@@ -15,7 +15,7 @@ SKILL_DIR = Path.home() / ".claude" / "skills" / "redstone"
 RECORD = "installed.json"
 # The guides point to these examples.
 EXAMPLES = {"tests/catalogue.py", "tests/chain.py", "tests/witnesses.py"}
-LEFT_OUT = ("docs/superpowers/", "docs/feasibility.md", "docs/evaluation.md", "tests/", "install.py", "README.md", ".git")
+LEFT_OUT = ("docs/superpowers/", "docs/images/", "docs/feasibility.md", "docs/evaluation.md", "tests/", "install.py", "README.md", ".git")
 
 
 class Refused(Exception):

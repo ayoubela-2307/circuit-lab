@@ -237,16 +237,16 @@ def _path(folder: Path, name: str) -> Path:
 def _save(module: Module, folder: Path) -> None:
     path, plain = _path(folder, module.name), {one.name: getattr(module, one.name) for one in fields(module)}
     plain["source"] = asdict(module.source)
-    page = None
+    pages = {}
     if module.circuit:
         ports = module.circuit.ports
         plain["circuit"] = {**module.circuit.to_json(unchecked=True), "credits": module.circuit.credits,
                             "sides": {name: port.side for name, port in ports.items()}}
         note = "\n".join(filter(None, [module.status(), module.report, *module.notes]))
-        page = plan.page(module.circuit, module.source.title, note)
+        pages = plan.pages(module.circuit, module.source.title, note)
     disk.replace(path, json.dumps(plain, ensure_ascii=False).encode())
-    if page:
-        disk.replace(path.with_name("plan.html"), page.encode())
+    for page, content in pages.items():
+        disk.replace(path.with_name(page), content.encode())
 
 
 def _read(folder: Path, name: str) -> Module:

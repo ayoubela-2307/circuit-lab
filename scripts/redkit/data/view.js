@@ -2,11 +2,11 @@
 (async () => {
   "use strict";
   const root = document.getElementById("view");
-  const {low, size, cells, shapes, sides, ports, textures} = JSON.parse(document.getElementById("view-data").textContent);
-  const canvas = root.querySelector("canvas"), slider = root.querySelector("input"), info = root.querySelector(".info");
+  const {low, size, cells, shapes, sides, ports, textures, background, smooth} = JSON.parse(document.getElementById("view-data").textContent);
+  const canvas = root.querySelector("canvas"), slider = root.querySelector("[type=range]"), through = root.querySelector("[type=checkbox]"), info = root.querySelector(".info");
   const hint = info.textContent, FIELD = Math.tan(.35), RESOLUTION = 64;
-  // Kept between two drawings: otherwise, the view would be empty when printed.
-  const gl = canvas.getContext("webgl2", {preserveDrawingBuffer: true});
+  // Kept between two drawings: otherwise, the view would be empty when printed. Opaque: the page must not show through.
+  const gl = canvas.getContext("webgl2", {preserveDrawingBuffer: true, alpha: false});
   if (!gl) throw new Error("no WebGL2");
 
   // --- Textures: one layer each, all of the same size
@@ -33,8 +33,11 @@
     return {opaque: alphas.every(a => a > 250), translucent: alphas.some(a => a > 15 && a < 250)};
   });
   gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  // Our drawings hold figures and arrows, which must stay readable from afar; the textures of the game are dots.
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
+  const slanted = smooth && gl.getExtension("EXT_texture_filter_anisotropic");
+  if (slanted) gl.texParameterf(gl.TEXTURE_2D_ARRAY, slanted.TEXTURE_MAX_ANISOTROPY_EXT, 8);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
@@ -42,15 +45,15 @@
 
   const program = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, `#version 300 es
-      in vec3 place; in vec3 spot; in vec3 tint; uniform mat4 camera; out vec3 at; out vec3 color;
+      in vec3 place; in vec3 spot; in vec4 tint; uniform mat4 camera; out vec3 at; out vec4 color;
       void main() { gl_Position = camera * vec4(place, 1.); at = spot; color = tint; }`],
     [gl.FRAGMENT_SHADER, `#version 300 es
       precision highp float; precision highp sampler2DArray;
-      in vec3 at; in vec3 color; uniform sampler2DArray images; uniform bool blended; out vec4 result;
+      in vec3 at; in vec4 color; uniform sampler2DArray images; uniform bool blended; out vec4 result;
       void main() {
         vec4 found = texture(images, at);
         if (found.a < (blended ? .02 : .35)) discard;
-        result = vec4(found.rgb / found.a * color, blended ? found.a : 1.);
+        result = vec4(found.rgb / found.a * color.rgb, blended ? found.a * color.a : 1.);
       }`]]) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
@@ -88,15 +91,18 @@
     for (let i = 0; i < cells.length; i += 4) {
       const x = cells[i], y = cells[i + 1], z = cells[i + 2], shape = cells[i + 3];
       if (y >= slider.value) continue;
+      // A wall made transparent hides nothing any more.
+      const ghost = through.checked && shapes[shape].decor;
       for (const [texture, places, spots, cull, tint] of shapes[shape].faces) {
         if (cull >= 0) {
           const step = sides[cull], beside = at(x + step[0], y + step[1], z + step[2]);
-          if (beside >= 0 && (shapes[beside].closed.has(opposite[cull]) || beside === shape && !looks[texture].opaque)) continue;
+          const clear = beside >= 0 && through.checked && shapes[beside].decor && !ghost;
+          if (beside >= 0 && !clear && (shapes[beside].closed.has(opposite[cull]) || beside === shape && !looks[texture].opaque)) continue;
         }
-        const pass = looks[texture].translucent ? 1 : 0, list = vertices[pass], first = list.length / 9;
+        const pass = ghost || looks[texture].translucent ? 1 : 0, list = vertices[pass], first = list.length / 10;
         for (let corner = 0; corner < 4; corner++) {
           list.push(x + places[3 * corner], y + places[3 * corner + 1], z + places[3 * corner + 2],
-            spots[2 * corner], spots[2 * corner + 1], texture, ...tint);
+            spots[2 * corner], spots[2 * corner + 1], texture, ...tint, ghost ? .14 : 1);
         }
         corners[pass].push(first, first + 1, first + 2, first, first + 2, first + 3);
       }
@@ -110,7 +116,7 @@
       ["place", "spot", "tint"].forEach((name, rank) => {
         const where = gl.getAttribLocation(program, name);
         gl.enableVertexAttribArray(where);
-        gl.vertexAttribPointer(where, 3, gl.FLOAT, false, 36, 12 * rank);
+        gl.vertexAttribPointer(where, rank === 2 ? 4 : 3, gl.FLOAT, false, 40, 12 * rank);
       });
       pass.count = corners[i].length;
     });
@@ -121,7 +127,7 @@
 
   // --- Camera, orbiting around a point
 
-  let yaw = .7, pitch = .55, distance = Math.hypot(...size) * 1.5 + 1;
+  let yaw = .7, pitch = .55, distance = 1, moved = false;
   const target = size.map(value => value / 2);
 
   function camera() {
@@ -131,8 +137,25 @@
       top: [-sin * up, flat, -cos * up]};
   }
 
-  function render() {
-    const ratio = window.devicePixelRatio || 1;
+  /** The closest place from which the whole circuit can be seen, until the user moves. */
+  function fit() {
+    const {forward, right, top} = camera(), wide = FIELD * canvas.clientWidth / canvas.clientHeight;
+    distance = 1.5;
+    for (let i = 0; i < cells.length; i += 4) {
+      // From the middle of the circuit to the middle of the block; it reaches .9 further at most.
+      const place = size.map((value, axis) => cells[i + axis] + .5 - value / 2);
+      const along = axis => axis.reduce((sum, value, rank) => sum + value * place[rank], 0);
+      distance = Math.max(distance, 1.03 * (Math.max((Math.abs(along(right)) + .9) / wide,
+        (Math.abs(along(top)) + .9) / FIELD) - along(forward) + .9));
+    }
+  }
+
+  /** ``grow``: a picture to keep deserves more dots than the screen. */
+  function render(grow = 1) {
+    // A page opened in the background has no size yet: it is drawn once it has one.
+    if (!canvas.clientWidth || !canvas.clientHeight) return;
+    if (!moved) fit();
+    const ratio = (window.devicePixelRatio || 1) * grow;
     const wanted = [canvas.clientWidth * ratio, canvas.clientHeight * ratio].map(Math.round);
     if (canvas.width !== wanted[0] || canvas.height !== wanted[1]) [canvas.width, canvas.height] = wanted;
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -142,7 +165,7 @@
     const matrix = [0, 1, 2].flatMap(i => [right[i] * wide, top[i] * high, forward[i] * depth, forward[i]]);
     matrix.push(along(right) * wide, along(top) * high, along(forward) * depth - 2 * far * near / (far - near), along(forward));
     gl.uniformMatrix4fv(gl.getUniformLocation(program, "camera"), false, matrix);
-    gl.clearColor(.62, .72, .82, 1);
+    gl.clearColor(...background, 1);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
@@ -203,9 +226,10 @@
   // --- Mouse, fingers and keyboard
 
   const held = new Map();
-  const turn = (dx, dy) => { yaw -= dx * .008; pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * .008)); };
-  const zoom = factor => { distance = Math.max(1.5, Math.min(distance * factor, Math.hypot(...size) * 8 + 20)); };
+  const turn = (dx, dy) => { moved = true; yaw -= dx * .008; pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * .008)); };
+  const zoom = factor => { moved = true; distance = Math.max(1.5, Math.min(distance * factor, Math.hypot(...size) * 8 + 20)); };
   const slide = (dx, dy) => {
+    moved = true;
     const {right, top} = camera(), scale = distance * FIELD * 2 / canvas.clientHeight;
     target.forEach((_, i) => { target[i] += (top[i] * dy - right[i] * dx) * scale; });
   };
@@ -249,11 +273,22 @@
     act();
     render();
   };
+  function save() {
+    const link = document.createElement("a");
+    render(Math.max(1, Math.min(3, 4096 / Math.max(canvas.width, canvas.height))));
+    link.href = canvas.toDataURL("image/png");
+    link.download = `${document.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "circuit"}.png`;
+    link.click();
+    render();
+  }
+
+  root.querySelector("button").onclick = save;
+  through.onchange = build;
   slider.max = size[1];
   slider.value = size[1];
   slider.oninput = build;
   build();
-  new ResizeObserver(render).observe(canvas);
+  new ResizeObserver(() => render()).observe(canvas);
 })().catch(error => {
   console.error(error);
   document.getElementById("view").innerHTML =

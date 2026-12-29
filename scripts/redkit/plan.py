@@ -3,8 +3,9 @@ import html
 import re
 from collections import Counter, defaultdict
 
-from redkit import blocks, nbt, view
+from redkit import blocks, look, nbt, view
 from redkit.circuit import AIR, OPPOSITE, Circuit, Pos, support
+from redkit.look import DYES
 
 LETTERS = {"repeater": "R", "comparator": "C", "redstone_torch": "T", "redstone_wall_torch": "T", "lever": "V",
            "piston": "P", "sticky_piston": "K", "observer": "O", "hopper": "H", "dropper": "D", "dispenser": "E",
@@ -179,10 +180,6 @@ def contents(circuit: Circuit) -> list[str]:
 
 # --- Page
 
-DYES = {"white": "#e4e8e8", "light_gray": "#9a9a92", "gray": "#474c50", "black": "#22222a", "brown": "#7a4f30",
-        "red": "#a92c25", "orange": "#ec7a1c", "yellow": "#f2c52e", "lime": "#77b822", "green": "#5a7320",
-        "cyan": "#198b95", "light_blue": "#43b2dc", "blue": "#393ca0", "purple": "#7e2fae", "magenta": "#bf49b5",
-        "pink": "#ee92b0"}
 COLORS = {"redstone_wire": "#b3170a", "repeater": "#c9c5bd", "comparator": "#c9c5bd", "redstone_torch": "#ff5a1f",
           "redstone_wall_torch": "#ff5a1f", "redstone_block": "#b3170a", "lever": "#8a6a45", "piston": "#b7965c",
           "sticky_piston": "#86ad5c", "piston_head": "#b7965c", "observer": "#6a6a6a", "hopper": "#4d4f57",
@@ -230,8 +227,14 @@ def _linked(text: str) -> str:
     return re.sub(r"https://[^\s<>\"']*[^\s<>\"';]", lambda found: f'<a href="{found[0]}">{found[0]}</a>', html.escape(text))
 
 
-def page(circuit: Circuit, title: str, note: str = "") -> str:
-    """Standalone page: everything is inside, no network needed."""
+def pages(circuit: Circuit, title: str, note: str = "") -> dict[str, str]:
+    """The page to share and, if the game is there, the one with its textures, which must stay on this PC."""
+    found = {"plan.html": page(circuit, title, note)}
+    return found | {"plan-game.html": page(circuit, title, note, game=True)} if view.jar() else found
+
+
+def page(circuit: Circuit, title: str, note: str = "", game: bool = False) -> str:
+    """Standalone page: everything is inside, no network needed. ``game``: with the textures of the user's game."""
     cells, legend = _symbols(circuit)
     title, note, key = map(html.escape, (title, note, " · ".join(legend)))
     ports = ", ".join(f"{name} {port.pos}" for name, port in circuit.ports.items())
@@ -241,7 +244,7 @@ def page(circuit: Circuit, title: str, note: str = "") -> str:
         return f"<h2>{name}</h2><ul>{items}</ul>" if lines else ""
 
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{title}</title><style>{STYLE}</style>'
-            f'<h1>{title}</h1><p class="note">{note}</p>{view.html(circuit)}'
+            f'<h1>{title}</h1><p class="note">{note}</p>{(view if game else look).html(circuit)}'
             f'<h2>Layers, from bottom to top</h2><div class="layers">{_tables(circuit, cells)}</div>'
             f'<p class="key">{KEY} Hover for the full state.<br>{key}</p>'
             + (f'<p class="key">Marked positions: {html.escape(ports)}</p>' if ports else "")

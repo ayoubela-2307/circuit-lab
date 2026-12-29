@@ -171,13 +171,14 @@ def draft(circuit: Circuit, name: str, why: str, dest: Path | None = None, title
     target = _target(dest, f"{name}-not-validated")
     title = f"NOT VALIDATED: {why.strip().splitlines()[0]} · {title or name}"
     circuit = circuit.written()
-    page = plan.page(circuit, title, f"{why.strip()}\nresting state: not read, these are the described states")
+    pages = plan.pages(circuit, title, f"{why.strip()}\nresting state: not read, these are the described states")
     with tempfile.TemporaryDirectory(prefix="redkit-") as work:
         folder = Path(work) / target.name
         folder.mkdir()
         for extension in FORMATS:
             files.save(circuit, folder / f"{target.name}.{extension}", title)
-        (folder / "plan.html").write_text(page, encoding="utf-8")
+        for page, content in pages.items():
+            (folder / page).write_text(content, encoding="utf-8")
         _publish(folder, target)
     return target
 
@@ -209,8 +210,8 @@ def deliver(circuit: Circuit, scenario: dict, name: str, dest: Path | None = Non
         delivery.notes, delivery.credits, delivery.coverage = [*said, *rest], circuit.credit_line(), coverage
         if delivery.ok:
             delivery.folder, delivery.files = target, [target / path.name for path in delivery.files]
-            page = plan.page(circuit, title, "\n".join(delivery.details()))
-            (folder / "plan.html").write_text(page, encoding="utf-8")
+            for page, content in plan.pages(circuit, title, "\n".join(delivery.details())).items():
+                (folder / page).write_text(content, encoding="utf-8")
             _publish(folder, target)
             delivery.game_copy = _copy_to_game(delivery.files[0])
         else:

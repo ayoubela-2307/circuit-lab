@@ -14,6 +14,17 @@ You get a folder with a `.litematic`, a `.schem`, a `.nbt` and a page that shows
 
 It can also repair a schematic: it reproduces the fault, changes only what is needed, and lists every block to redo in your world.
 
+Two circuits it designed, seen from outside, then from the mechanism:
+
+| | |
+|---|---|
+| ![Two stone brick banks on either side of a ditch, with a button on each](docs/images/bridge.png) | ![The same bridge with see-through walls: pistons, slime, honey and repeaters](docs/images/bridge-inside.png) |
+| **A piston bridge** over a ditch, with a button on each bank | The same one, through its walls |
+| ![A stone brick wall with levers, signs and lamps](docs/images/mystery-number.png) | ![The redstone behind the wall](docs/images/mystery-number-inside.png) |
+| **A mystery number game**: levers, signs and lamps on a wall | What the wall hides |
+
+These pictures come from the 3D page delivered with each circuit, not from a game being played.
+
 ## What it needs
 
 - **Windows.** The lab uses Windows locks and commands; it does not run on macOS or Linux.
@@ -66,7 +77,8 @@ Tests: `python -m unittest discover -s tests/unit` takes about a minute. `python
 ## Credits
 
 - No schematic, texture or code from anyone else's circuit is in this repository. The tool can search public archives; each module keeps its author and its link. The authors are listed in [docs/catalogue.md](docs/catalogue.md). Ask them before you republish their work.
-- The 3D pages take their textures from your own copy of the game, and from a redstone resource pack if you have one. Keep these pages to yourself.
+- `plan.html` is drawn by this project, without any file of the game: you can share it and its pictures. `plan-game.html` takes its textures from your own copy of the game, and from a redstone resource pack if you have one: keep that one to yourself.
+- The pictures on this page show Minecraft's textures, which belong to Mojang.
 - No file of the game is in this repository. Do not share the game that the lab downloads, nor a version of it with the mod inside: the [usage guidelines](https://www.minecraft.net/en-us/usage-guidelines) forbid it.
 - The lab is built with [Fabric](https://fabricmc.net) and [Gradle](https://gradle.org), whose wrapper is included.
 

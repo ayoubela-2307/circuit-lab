@@ -41,7 +41,7 @@ GREY = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR
 
 STYLE = """
 #view canvas{display:block;width:100%;height:62vh;min-height:300px;border-radius:8px;cursor:grab;touch-action:none}
-#view .bar{display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin-top:8px}#view input{vertical-align:middle;width:220px}
+#view .bar{display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin-top:8px}#view input{vertical-align:middle}#view [type=range]{width:220px}
 #view .north{display:inline-block;font-size:20px;line-height:1}#view .key{margin:4px 0}
 """
 
@@ -327,7 +327,7 @@ def _credited(pack: Path) -> str:
 
 
 def html(circuit: Circuit) -> str:
-    """The view, ready to go into a page: it needs neither network nor any other file."""
+    """The view with the textures of the game, for the user alone. ``look.html`` gives the one to share."""
     path = jar()
     if path is None:
         return ('<p class="key">No 3D view: it reads the textures from the game installed by the lab, not found '
@@ -341,7 +341,15 @@ def html(circuit: Circuit) -> str:
             broken.append(pack.name)
     origin = "Mojang textures read from your game" + (f", and from {', '.join(packs.values())}" if packs else "")
     origin += ": keep this page to yourself." + (f" Unreadable, ignored: {', '.join(broken)}." if broken else "")
-    assets, sides, unknown = Assets(path, packs), list(SIDES), set()
+    return fragment(circuit, Assets(path, packs), origin, (.62, .72, .82))
+
+
+def fragment(circuit: Circuit, assets, origin: str, background: Point, smooth: bool = False) -> str:
+    """The view, ready to go into a page: it needs neither network nor any other file.
+
+    ``assets`` gives the shape of a state and its pictures: ``Assets``, or ``look.Look``.
+    """
+    sides, unknown = list(SIDES), set()
     images, textures, shapes, cells = {"": GREY}, {}, {}, []
 
     def faces(state: str) -> list[Face]:
@@ -360,11 +368,11 @@ def html(circuit: Circuit) -> str:
         if block.state != AIR:
             cells += [value - start for value, start in zip(pos, low)]
             cells.append(shapes.setdefault(block.state, len(shapes)))
-    listed = [{"name": state.removeprefix("minecraft:"), "faces": [
+    listed = [{"name": state.removeprefix("minecraft:"), "decor": blocks.decor(state), "faces": [
         [textures.setdefault(face.texture, len(textures)), _short(corner for corners in face.corners for corner in corners),
          _short(value for pair in face.uv for value in pair), sides.index(face.cull) if face.cull else -1,
          _short(value * LIGHT[face.side] for value in face.color)] for face in faces(state)]} for state in shapes]
-    data = {"low": low, "size": [b - a + 1 for a, b in zip(low, high)], "cells": cells, "shapes": listed,
+    data = {"low": low, "size": [b - a + 1 for a, b in zip(low, high)], "cells": cells, "shapes": listed, "background": background, "smooth": smooth,
             "sides": list(SIDES.values()), "ports": {name: port.pos for name, port in circuit.ports.items()},
             "textures": ["data:image/png;base64," + base64.b64encode(images[name]).decode() for name in textures]}
     # A port's name is free: it must not be able to close the tag.
@@ -372,6 +380,7 @@ def html(circuit: Circuit) -> str:
     return (f'<style>{STYLE}</style>'
             '<div id="view"><canvas tabindex="0" role="img" aria-label="3D view of the circuit"></canvas>'
             '<div class="bar"><label>Layers 1 to <output></output> <input type="range" min="1"></label>'
+            '<label><input type="checkbox"> See through the walls</label><button type="button">Save a picture</button>'
             '<span>North <b class="north">↑</b></span></div>'
             '<p class="key info">Drag: turn. Wheel, after a click: zoom. Right click: move. '
             'Hover: name and position.</p>'

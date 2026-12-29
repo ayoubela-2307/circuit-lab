@@ -117,6 +117,18 @@ def item(state: str) -> str | None:
     return _block(split(state)[0])["item"]
 
 
+# What a circuit is made of, among the blocks that neither give a signal nor hold anything.
+WORKING = re.compile("redstone|repeater|piston|observer|torch|lamp|bulb|rail|slime|honey|note_block|tnt|door|gate|water|lava|"
+                     "cauldron|composter|tripwire|powder_snow|ladder|sugar_cane|bamboo(_sapling)?$|cactus|rod$")
+
+
+@functools.cache
+def decor(state: str) -> bool:
+    """A wall, a floor, a support: what can be made transparent to see the circuit."""
+    name = split(state)[0]
+    return not (WORKING.search(name) or name in named("sources") or entity(state))
+
+
 def main() -> None:
     """Exports again from the game. To be run when the Minecraft version changes."""
     with tempfile.TemporaryDirectory() as tmp:

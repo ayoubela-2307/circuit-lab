@@ -28,7 +28,7 @@ class Wanted(unittest.TestCase):
         listed = install.wanted()
         for path in listed:
             with self.subTest(path):
-                self.assertNotRegex(path, r"\.gradle/|superpowers|(^|/)build/|-sources\.jar|^out/")
+                self.assertNotRegex(path, r"\.gradle/|superpowers|^docs/images/|(^|/)build/|-sources\.jar|^out/")
                 self.assertLess((ROOT / path).stat().st_size, 1_000_000)
         for path in ("scripts/redkit/lab.py", "scripts/redkit/data/blocks.json", "lab/gradlew.bat", "lab/build.gradle",
                      "lab/gradle/wrapper/gradle-wrapper.jar", "LICENSE", "docs/redkit.md", "references/signal.md", "tests/catalogue.py"):

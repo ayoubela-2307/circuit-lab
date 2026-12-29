@@ -99,6 +99,16 @@ Follow [docs/lab.md](docs/lab.md#repairing-a-schematic): convert the file, write
 
 [tests/chain.py](tests/chain.py) is a full example: adder, register, display.
 
+## Inside a beautiful build
+
+When the mechanism belongs in a house, a castle or a tavern, and the skill `gablecraft` is installed, it draws the building and sets the mechanism in it.
+
+1. Design the circuit and prove it alone here first. Write the scenario with port names only, so that it follows the mechanism when it is moved or turned.
+2. Then follow `references/circuit-lab.md` in the folder of `gablecraft`: `circuits.wrap(circuit, scenario, name)`, or `circuits.load(name)` for a module of the library, then `circuits.place` to set it by one of its ports.
+3. `circuits.trial(b)` plays the scenario again in this lab, on the finished build. Deliver only if it passes.
+
+Without `gablecraft`, deliver the mechanism alone, as usual.
+
 ## Reply
 
 The reader is a player, not a programmer. Fill in, in this order:
@@ -111,7 +121,7 @@ The reader is a player, not a programmer. Fill in, in this order:
 6. **Files:** absolute paths of the `.litematic`, `.schem`, `.nbt` and `plan.html`, and how to load the one they need, from [this table](docs/redkit.md#where-to-put-the-files). In survival, the materials.
 7. **Credits:** author and link of every module reused, even modified.
 
-`plan.html` shows the circuit in 3D, layer by layer. It contains the game's textures: it stays on this PC, never sent nor published.
+`plan.html` shows the circuit in 3D, layer by layer, with the state of each component; the user may share it. `plan-game.html` contains the game's textures: it stays on this PC, never sent nor published.
 
 ## When it does not work
 

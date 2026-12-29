@@ -1,3 +1,4 @@
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -222,7 +223,9 @@ class Page(unittest.TestCase):
     def test_escaped_names(self):
         c = one("chest", nbt=nbt.text({"Items": [held(0, "stone", 1, "<script>alert(1)</script>")]}))
         page = plan.page(c, "<b>bold</b> & co", note="<i>")
-        self.assertNotIn("<script", page)
+        # Those of the 3D view, and no other.
+        self.assertEqual(re.findall("<script[^>]*>", page), ['<script type="application/json" id="view-data">', "<script>"])
+        self.assertNotIn("<script>alert", page)
         self.assertIn("&lt;script&gt;", page)
         self.assertIn("&lt;b&gt;bold&lt;/b&gt; &amp; co", page)
         self.assertNotIn("<i>", page)

@@ -29,7 +29,7 @@ class Delivered(unittest.TestCase):
         # The game rewrites contents its own way: that is not a change to report.
         self.assertEqual(delivery.notes, [])
         self.assertEqual(sorted(path.name for path in (dest / "filter-stone").iterdir()),
-                         ["filter-stone.litematic", "filter-stone.nbt", "filter-stone.schem", "plan.html"])
+                         ["filter-stone.litematic", "filter-stone.nbt", "filter-stone.schem", "plan-game.html", "plan.html"])
         for path in delivery.files:
             circuit, notes = files.load(path)
             items = nbt.parse(circuit.blocks[0, 3, 0].nbt)["Items"]

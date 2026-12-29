@@ -241,12 +241,13 @@ draft(circuit, "my-door", "the lab does not start: Java not found")
 
 ## The page
 
-`plan.html` opens in a browser, without network: 3D view, layers, materials, contents and credits. `plan.page(circuit, title)` makes it on its own.
+`plan.html` opens in a browser, without network: 3D view, layers, materials, contents and credits. `plan.page(circuit, title)` makes it on its own. Beside it, `plan-game.html` is the same page with the textures of the game, if the lab installed it.
 
-- **3D view:** drag to rotate, wheel after a click to zoom, right click to move, two fingers on a phone. The slider cuts by layer, and hovering gives the name and the position.
-- **Official textures:** shapes and images are read from the jar the lab installed, never copied into the project. The page contains some: keep it to yourself, do not publish it.
-- **Resource pack:** a `.zip` stored in `~/Redstone/packs` goes before the game, and the page quotes its name and its author. A pack made for redstone shows the strength of the wires, the delay and the mode of the components, the direction of the observers, or that a hopper is locked. If there are several, the first in alphabetical order wins. A block that the pack describes badly keeps the look of the game. The options of the pack and its `overlays` per version are not read. Tried with Redstone Tweaks 2.5.7, by RexxStone.
-- Without that jar or without WebGL2, a sentence says so and the rest of the page works.
+- **3D view:** drag to rotate, wheel after a click to zoom, right click to move, two fingers on a phone. The slider cuts by layer, and hovering gives the name and the position. “See through the walls” leaves only the mechanism solid, and “Save a picture” gives a PNG of what is on screen.
+- **`plan.html` can be shared, and so can its pictures.** `look.py` draws every block itself: nothing comes from the game. It shows the strength of each wire, the delay, direction and lock of the repeaters, the mode of the comparators, an arrow toward the output of the hoppers, observers, pistons, droppers and dispensers, and what is on. Walls are plain. A rare block is a cube that says its name. If the circuit reuses a module, ask its author first.
+- **`plan-game.html` stays private.** Its shapes and images are read from the jar the lab installed, never copied into the project. The page contains some: keep it to yourself, do not publish it, nor a `plan.html` made before 29 December 2026.
+- **Resource pack,** for `plan-game.html`: a `.zip` stored in `~/Redstone/packs` goes before the game, and the page quotes its name and its author. A pack made for redstone shows the strength of the wires, the delay and the mode of the components, the direction of the observers, or that a hopper is locked. If there are several, the first in alphabetical order wins. A block that the pack describes badly keeps the look of the game. The options of the pack and its `overlays` per version are not read. Tried with Redstone Tweaks 2.5.7, by RexxStone.
+- Without WebGL2, a sentence says so and the rest of the page works.
 
 ## Where to put the files
 

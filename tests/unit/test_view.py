@@ -239,11 +239,13 @@ class Fragment(NoPack):
         self.assertIn("Mojang textures read from your game: keep this page to yourself.", fragment)
 
     def test_complete_and_self_contained_page(self):
-        page = plan.page(cube(2, "glass"), "</script><b>Title")
-        self.assertIsNone(re.search(r"https?:|(?<![.\w])src=|href=|url\(|@import|<script[^>]+src|import\(", page))
-        self.assertEqual(page.count("<script"), 2)
-        self.assertNotIn("</script><b>", page)
-        self.assertIn("<canvas", page)
+        for game in (False, True):
+            page = plan.page(cube(2, "glass"), "</script><b>Title", game=game)
+            with self.subTest(game=game):
+                self.assertIsNone(re.search(r"https?:|(?<![.\w])src=|href=|url\(|@import|<script[^>]+src|import\(", page))
+                self.assertEqual(page.count("<script"), 2)
+                self.assertNotIn("</script><b>", page)
+                self.assertIn("<canvas", page)
 
     def test_reserved_cell_invisible(self):
         c = cube(1)
@@ -283,7 +285,7 @@ class WithoutGame(unittest.TestCase):
     def test_the_rest_of_the_page_works(self):
         c = cube(1, "hopper")
         with patch.object(view, "jar", return_value=None):
-            page = plan.page(c, "Filter")
+            page = plan.page(c, "Filter", game=True)
         self.assertNotIn("<script", page)
         self.assertNotIn("<canvas", page)
         for text in ("No 3D view", "<table", "1 hopper"):
