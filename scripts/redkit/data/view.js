@@ -1,0 +1,261 @@
+// 3D view of a circuit, without any library. view.py gives the textures, the shape of each state and the place of the blocks.
+(async () => {
+  "use strict";
+  const root = document.getElementById("view");
+  const {low, size, cells, shapes, sides, ports, textures} = JSON.parse(document.getElementById("view-data").textContent);
+  const canvas = root.querySelector("canvas"), slider = root.querySelector("input"), info = root.querySelector(".info");
+  const hint = info.textContent, FIELD = Math.tan(.35), RESOLUTION = 64;
+  // Kept between two drawings: otherwise, the view would be empty when printed.
+  const gl = canvas.getContext("webgl2", {preserveDrawingBuffer: true});
+  if (!gl) throw new Error("no WebGL2");
+
+  // --- Textures: one layer each, all of the same size
+
+  const images = await Promise.all(textures.map(async source => {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    return image;
+  }));
+  const scratch = Object.assign(document.createElement("canvas"), {width: RESOLUTION, height: RESOLUTION});
+  const pencil = scratch.getContext("2d", {willReadFrequently: true});
+  pencil.imageSmoothingEnabled = false;
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 3, gl.RGBA8, RESOLUTION, RESOLUTION, images.length || 1);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  const looks = images.map((image, layer) => {
+    // An animated texture is a vertical strip: only its first picture counts.
+    const height = Math.min(image.width, image.height);
+    pencil.clearRect(0, 0, RESOLUTION, RESOLUTION);
+    pencil.drawImage(image, 0, 0, image.width, height, 0, 0, RESOLUTION, RESOLUTION);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, RESOLUTION, RESOLUTION, 1, gl.RGBA, gl.UNSIGNED_BYTE, scratch);
+    const alphas = pencil.getImageData(0, 0, RESOLUTION, RESOLUTION).data.filter((_, i) => i % 4 === 3);
+    return {opaque: alphas.every(a => a > 250), translucent: alphas.some(a => a > 15 && a < 250)};
+  });
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  // --- Drawing program
+
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, `#version 300 es
+      in vec3 place; in vec3 spot; in vec3 tint; uniform mat4 camera; out vec3 at; out vec3 color;
+      void main() { gl_Position = camera * vec4(place, 1.); at = spot; color = tint; }`],
+    [gl.FRAGMENT_SHADER, `#version 300 es
+      precision highp float; precision highp sampler2DArray;
+      in vec3 at; in vec3 color; uniform sampler2DArray images; uniform bool blended; out vec4 result;
+      void main() {
+        vec4 found = texture(images, at);
+        if (found.a < (blended ? .02 : .35)) discard;
+        result = vec4(found.rgb / found.a * color, blended ? found.a : 1.);
+      }`]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  gl.useProgram(program);
+
+  // --- Blocks
+
+  const grid = new Int32Array(size[0] * size[1] * size[2]).fill(-1);
+  const index = (x, y, z) => x + size[0] * (z + size[2] * y);
+  for (let i = 0; i < cells.length; i += 4) grid[index(cells[i], cells[i + 1], cells[i + 2])] = cells[i + 3];
+  // Above the cut there is nothing left: what is below closes up.
+  const at = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= size[0] || y >= slider.value || z >= size[2] ? -1
+    : grid[index(x, y, z)];
+  const named = new Map(Object.entries(ports).map(([name, pos]) => [pos.join(), name]));
+
+  for (const shape of shapes) {
+    const corners = shape.faces.map(face => face[1]);
+    shape.box = [Math.min, Math.max].map((pick, end) => [0, 1, 2].map(axis =>
+      corners.flat().filter((_, i) => i % 3 === axis).reduce((a, b) => pick(a, b), end ? -9 : 9) + (end ? .04 : -.04)));
+    // The sides that a full, opaque face blocks entirely.
+    shape.closed = new Set(shape.faces.filter(([texture, places, , cull]) =>
+      cull >= 0 && looks[texture].opaque && places.every(value => value === 0 || value === 1)).map(face => face[3]));
+  }
+  const opposite = sides.map(step => sides.findIndex(other => other.every((value, i) => value === -step[i] || !value && !step[i])));
+
+  const passes = [false, true].map(blended => ({blended, array: gl.createVertexArray(), count: 0}));
+
+  /** Rebuilds the triangles of the visible layers, without the faces that their neighbour hides. */
+  function build() {
+    const vertices = [[], []], corners = [[], []];
+    for (let i = 0; i < cells.length; i += 4) {
+      const x = cells[i], y = cells[i + 1], z = cells[i + 2], shape = cells[i + 3];
+      if (y >= slider.value) continue;
+      for (const [texture, places, spots, cull, tint] of shapes[shape].faces) {
+        if (cull >= 0) {
+          const step = sides[cull], beside = at(x + step[0], y + step[1], z + step[2]);
+          if (beside >= 0 && (shapes[beside].closed.has(opposite[cull]) || beside === shape && !looks[texture].opaque)) continue;
+        }
+        const pass = looks[texture].translucent ? 1 : 0, list = vertices[pass], first = list.length / 9;
+        for (let corner = 0; corner < 4; corner++) {
+          list.push(x + places[3 * corner], y + places[3 * corner + 1], z + places[3 * corner + 2],
+            spots[2 * corner], spots[2 * corner + 1], texture, ...tint);
+        }
+        corners[pass].push(first, first + 1, first + 2, first, first + 2, first + 3);
+      }
+    }
+    passes.forEach((pass, i) => {
+      gl.bindVertexArray(pass.array);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pass.vertices ??= gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices[i]), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pass.corners ??= gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(corners[i]), gl.STATIC_DRAW);
+      ["place", "spot", "tint"].forEach((name, rank) => {
+        const where = gl.getAttribLocation(program, name);
+        gl.enableVertexAttribArray(where);
+        gl.vertexAttribPointer(where, 3, gl.FLOAT, false, 36, 12 * rank);
+      });
+      pass.count = corners[i].length;
+    });
+    root.querySelector("output").textContent = slider.value;
+    canvas.dataset.triangles = (passes[0].count + passes[1].count) / 3;
+    render();
+  }
+
+  // --- Camera, orbiting around a point
+
+  let yaw = .7, pitch = .55, distance = Math.hypot(...size) * 1.5 + 1;
+  const target = size.map(value => value / 2);
+
+  function camera() {
+    const [sin, cos, up, flat] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
+    const forward = [-sin * flat, -up, -cos * flat];
+    return {eye: target.map((value, i) => value - forward[i] * distance), forward, right: [cos, 0, -sin],
+      top: [-sin * up, flat, -cos * up]};
+  }
+
+  function render() {
+    const ratio = window.devicePixelRatio || 1;
+    const wanted = [canvas.clientWidth * ratio, canvas.clientHeight * ratio].map(Math.round);
+    if (canvas.width !== wanted[0] || canvas.height !== wanted[1]) [canvas.width, canvas.height] = wanted;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    const {eye, forward, right, top} = camera(), near = .05, far = distance + Math.hypot(...size) * 2 + 10;
+    const depth = (far + near) / (far - near), wide = 1 / (FIELD * canvas.width / canvas.height), high = 1 / FIELD;
+    const along = axis => -axis.reduce((sum, value, i) => sum + value * eye[i], 0);
+    const matrix = [0, 1, 2].flatMap(i => [right[i] * wide, top[i] * high, forward[i] * depth, forward[i]]);
+    matrix.push(along(right) * wide, along(top) * high, along(forward) * depth - 2 * far * near / (far - near), along(forward));
+    gl.uniformMatrix4fv(gl.getUniformLocation(program, "camera"), false, matrix);
+    gl.clearColor(.62, .72, .82, 1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    // Like the game: a face only shows from the front. The halo of a lit torch depends on it.
+    gl.enable(gl.CULL_FACE);
+    gl.depthFunc(gl.LEQUAL);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    for (const {blended, array, count} of passes) {
+      // Glass and water are drawn last, without hiding what is behind them.
+      blended ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND);
+      gl.depthMask(!blended);
+      gl.uniform1i(gl.getUniformLocation(program, "blended"), blended);
+      gl.bindVertexArray(array);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+    }
+    root.querySelector(".north").style.transform = `rotate(${yaw}rad)`;
+  }
+
+  // --- Pointing at a block
+
+  /** Between which distances the ray goes through this box. */
+  function crossed(eye, ray, from, to) {
+    let start = 0, end = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const a = (from[i] - eye[i]) / ray[i], b = (to[i] - eye[i]) / ray[i];
+      start = Math.max(start, Math.min(a, b));
+      end = Math.min(end, Math.max(a, b));
+    }
+    return [start, end];
+  }
+
+  /** Follows the ray under the pointer, cell by cell, to the first block hit. */
+  function pointed(event) {
+    const frame = canvas.getBoundingClientRect(), {eye, forward, right, top} = camera();
+    const h = ((event.clientX - frame.left) / frame.width * 2 - 1) * FIELD * frame.width / frame.height;
+    const v = (1 - (event.clientY - frame.top) / frame.height * 2) * FIELD;
+    // Never quite zero: we divide by each component.
+    const ray = forward.map((value, i) => value + right[i] * h + top[i] * v || 1e-9);
+    let [now, end] = crossed(eye, ray, [0, 0, 0], size);
+    while (now < end) {
+      const cell = eye.map((value, i) => Math.floor(value + ray[i] * (now + 1e-5))), shape = at(...cell);
+      if (shape >= 0) {
+        const [enter, leave] = crossed(eye, ray, ...shapes[shape].box.map(corner => corner.map((value, i) => value + cell[i])));
+        if (enter <= leave) return [cell, shapes[shape]];
+      }
+      now = Math.max(now + 1e-4, Math.min(...ray.map((value, i) => (cell[i] + (value > 0) - eye[i]) / value)));
+    }
+    return null;
+  }
+
+  function describe(event) {
+    const found = pointed(event);
+    if (!found) return info.textContent = hint;
+    const place = found[0].map((value, i) => value + low[i]), port = named.get(place.join());
+    info.textContent = `${found[1].name} at (${place.join(", ")})` + (port ? `, port ${port}` : "");
+  }
+
+  // --- Mouse, fingers and keyboard
+
+  const held = new Map();
+  const turn = (dx, dy) => { yaw -= dx * .008; pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * .008)); };
+  const zoom = factor => { distance = Math.max(1.5, Math.min(distance * factor, Math.hypot(...size) * 8 + 20)); };
+  const slide = (dx, dy) => {
+    const {right, top} = camera(), scale = distance * FIELD * 2 / canvas.clientHeight;
+    target.forEach((_, i) => { target[i] += (top[i] * dy - right[i] * dx) * scale; });
+  };
+
+  canvas.onpointerdown = event => {
+    canvas.setPointerCapture(event.pointerId);
+    held.set(event.pointerId, event);
+    describe(event);
+  };
+  canvas.onpointerup = canvas.onpointercancel = event => held.delete(event.pointerId);
+  canvas.onpointermove = event => {
+    const before = held.get(event.pointerId);
+    if (!before) return describe(event);
+    held.set(event.pointerId, event);
+    const dx = event.clientX - before.clientX, dy = event.clientY - before.clientY;
+    if (held.size > 1) {
+      const other = [...held.values()].find(one => one.pointerId !== event.pointerId);
+      const gap = one => Math.hypot(one.clientX - other.clientX, one.clientY - other.clientY) || 1;
+      zoom(gap(before) / gap(event));
+      slide(dx / 2, dy / 2);
+    } else if (event.buttons & 2 || event.shiftKey) {
+      slide(dx, dy);
+    } else {
+      turn(dx, dy);
+    }
+    render();
+  };
+  canvas.oncontextmenu = event => event.preventDefault();
+  canvas.onwheel = event => {
+    // Before a click in the view, the wheel scrolls the page.
+    if (document.activeElement !== canvas) return;
+    event.preventDefault();
+    zoom(Math.exp(event.deltaY * .001));
+    render();
+  };
+  canvas.onkeydown = event => {
+    const act = {ArrowLeft: () => turn(-20, 0), ArrowRight: () => turn(20, 0), ArrowUp: () => turn(0, 20),
+      ArrowDown: () => turn(0, -20), "+": () => zoom(.9), "-": () => zoom(1.1)}[event.key];
+    if (!act) return;
+    event.preventDefault();
+    act();
+    render();
+  };
+  slider.max = size[1];
+  slider.value = size[1];
+  slider.oninput = build;
+  build();
+  new ResizeObserver(render).observe(canvas);
+})().catch(error => {
+  console.error(error);
+  document.getElementById("view").innerHTML =
+    '<p class="key">No 3D view: this browser cannot show it. The layers are enough.</p>';
+});

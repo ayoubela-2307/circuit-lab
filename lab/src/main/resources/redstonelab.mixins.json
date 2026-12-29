@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "redstonelab.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "BlockEntityMixin",
+    "LevelChunkMixin",
+    "LevelTicksMixin",
+    "NeighborUpdaterMixin",
+    "ServerLevelMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

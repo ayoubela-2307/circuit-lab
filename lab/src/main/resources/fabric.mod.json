@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "redstonelab",
+  "version": "0.1.0",
+  "name": "Circuit Lab",
+  "authors": ["Ayoubela"],
+  "license": "GPL-3.0-only",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["redstonelab.LabMod"],
+    "fabric-gametest": ["redstonelab.LabTest"]
+  },
+  "mixins": ["redstonelab.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*"
+  }
+}

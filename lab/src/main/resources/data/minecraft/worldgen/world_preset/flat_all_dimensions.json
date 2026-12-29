@@ -1,0 +1,19 @@
+{
+  "dimensions": {
+    "minecraft:overworld": {
+      "type": "minecraft:overworld",
+      "generator": {
+        "type": "minecraft:flat",
+        "settings": {
+          "biome": "minecraft:desert",
+          "features": false,
+          "lakes": false,
+          "layers": [
+            {"block": "minecraft:air", "height": 67},
+            {"block": "minecraft:sandstone", "height": 1}
+          ]
+        }
+      }
+    }
+  }
+}

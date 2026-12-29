@@ -1,0 +1,21 @@
+{
+  "id": "lever-lamp",
+  "circuit": {
+    "size": [1, 2, 1],
+    "blocks": [
+      {"pos": [0, 0, 0], "state": "minecraft:redstone_lamp[lit=false]"},
+      {"pos": [0, 1, 0], "state": "minecraft:lever[face=floor,facing=north,powered=false]"}
+    ],
+    "ports": {"lamp": [0, 0, 0], "lever": [0, 1, 0]}
+  },
+  "scenario": {
+    "max_ticks": 40,
+    "steps": [
+      {"at": 5, "do": "pull", "port": "lever"},
+      {"at": 5, "expect": "state", "port": "lamp", "props": {"lit": "true"}},
+      {"at": 15, "do": "pull", "port": "lever"},
+      {"at": 18, "expect": "state", "port": "lamp", "props": {"lit": "true"}},
+      {"at": 19, "expect": "state", "port": "lamp", "props": {"lit": "false"}}
+    ]
+  }
+}

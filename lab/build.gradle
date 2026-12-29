@@ -1,0 +1,60 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = '0.1.0'
+group = 'redstonelab'
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+fabricApi {
+    configureTests {
+        createSourceSet = false
+        enableGameTests = true
+        enableClientGameTests = false
+        eula = false
+    }
+}
+
+loom.runs.named("gameTest") {
+    vmArg "-Xmx1G"
+    // A launch is short: starting fast matters more than optimal machine code.
+    vmArg "-XX:TieredStopAtLevel=1"
+    vmArg "-XX:+UseSerialGC"
+    if (project.hasProperty("job")) vmArg "-Dredstone.job=${project.property('job')}"
+}
+
+// Otherwise the game would keep the world of each launch, hundreds of MB.
+tasks.named("runGameTest") {
+    def world = layout.buildDirectory.dir("run/gameTest/world")
+    doFirst {
+        world.get().asFile.deleteDir()
+    }
+}
+
+// Upgrades old schematics with the game's own converter, without a server.
+tasks.register("convert", JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = "redstonelab.Convert"
+    maxHeapSize = "768m"
+    jvmArgs "-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC"
+    if (project.hasProperty("job")) {
+        jvmArgs "-Dredstone.job=${project.property('job')}"
+        args "${project.property('job')}/before", "${project.property('job')}/after"
+    }
+    // The game writes its logs into the current folder.
+    def folder = layout.buildDirectory.dir("run/convert").get().asFile
+    workingDir = folder
+    doFirst {
+        folder.mkdirs()
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
