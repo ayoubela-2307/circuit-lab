@@ -99,8 +99,8 @@ public final class LabEngine {
             Path file = job.outDir().resolve(spec.id() + ".settled.json");
             return new Entry(new SettleRun(spec.id(), circuit, level, allot(spec), file), null);
         }
-        Path traceFile = job.trace() ? job.outDir().resolve(spec.id() + ".trace.jsonl") : null;
-        CaseRun run = new CaseRun(spec, circuit, level, allot(spec), traceFile);
+        Path traceFile = job.trace() || spec.record() ? job.outDir().resolve(spec.id() + ".trace.jsonl") : null;
+        CaseRun run = new CaseRun(spec, circuit, level, allot(spec), traceFile, !job.trace());
         return new Entry(run, spec.rest() ? new ShakeRun(circuit, level, allot(spec), null) : null);
     }
 

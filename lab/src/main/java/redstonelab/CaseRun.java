@@ -32,6 +32,7 @@ public final class CaseRun implements Run {
     private final ServerLevel level;
     private final BlockPos origin;
     private final Path traceFile;
+    private final boolean onlyChanges;
     private final List<Job.Step> steps;
     private final List<Window> windows = new ArrayList<>();
     private final Map<Integer, Integer> seen = new TreeMap<>();
@@ -43,13 +44,17 @@ public final class CaseRun implements Run {
     private int nextStep;
     private Result result;
 
-    /** @param traceFile file of the record, or null to record nothing */
-    CaseRun(Job.Case spec, Circuit circuit, ServerLevel level, BlockPos origin, Path traceFile) {
+    /**
+     * @param traceFile   file of the record, or null to record nothing
+     * @param onlyChanges see {@link Trace#watch}
+     */
+    CaseRun(Job.Case spec, Circuit circuit, ServerLevel level, BlockPos origin, Path traceFile, boolean onlyChanges) {
         this.spec = spec;
         this.circuit = circuit;
         this.level = level;
         this.origin = origin;
         this.traceFile = traceFile;
+        this.onlyChanges = onlyChanges;
         this.steps = spec.steps().stream().sorted(Comparator.comparingInt(Job.Step::at)).toList();
         this.restUntil = !spec.rest() ? Integer.MIN_VALUE : steps.stream().filter(step -> step.action() != null)
                 .mapToInt(Job.Step::at).findFirst().orElse(0);
@@ -104,7 +109,7 @@ public final class CaseRun implements Run {
         }
         if (traceFile != null) {
             trace = Trace.watch(level, circuit.box(origin, 2), pos -> circuit.toDeclared(origin, pos), start,
-                    traceFile);
+                    traceFile, onlyChanges);
         }
         circuit.wake(origin);
     }

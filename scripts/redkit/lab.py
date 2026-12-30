@@ -198,7 +198,12 @@ def _run_locked(cases: list[dict], out_dir: Path, trace: bool, timeout_s: int, s
     missing = {case["id"] for case in cases} - {case["id"] for case in result["cases"]}
     if missing:
         raise LabError(f"cases missing from the result: {sorted(missing)}, see {log}")
+    recorded = {case["id"] for case in cases if case.get("record")}
     for case in result["cases"]:
+        # Here and not later: the next launch, perhaps that of another session, erases it.
+        path = out_dir / f"{case['id']}.trace.jsonl"
+        if case["id"] in recorded and path.exists():
+            case["recorded"] = path.read_text(encoding="utf-8")
         for extra in EXTRAS:
             path = out_dir / f"{case['id']}.{extra}.json"
             if path.exists():

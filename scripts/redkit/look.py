@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from redkit import blocks, view
 from redkit.circuit import OPPOSITE, SIDES, Circuit
+from redkit.replay import Replay
 from redkit.view import CORNERS, LIGHT, Face, Point
 
 SIZE = 64
@@ -666,9 +667,9 @@ def _shape(name: str, props: dict[str, str]) -> list[Face]:
 ORIGIN = "Drawn by Circuit Lab, without any file of the game: this page can be shared."
 
 
-def html(circuit: Circuit) -> str:
+def html(circuit: Circuit, replay: Replay | None = None) -> str:
     """The view to share. It needs neither the game nor a pack."""
-    return view.fragment(circuit, Look(), ORIGIN, (.09, .1, .13), smooth=True)
+    return view.fragment(circuit, Look(), ORIGIN, (.09, .1, .13), smooth=True, replay=replay)
 
 
 class Look:

@@ -10,7 +10,7 @@ Ask for a circuit in one sentence, in any language:
 
 > Make me a hidden 2x2 door with a lever, in stone bricks.
 
-You get a folder with a `.litematic`, a `.schem`, a `.nbt` and a page that shows the circuit in 3D, layer by layer. If the circuit does not pass, Claude says so, and the files are marked “NOT VALIDATED”.
+You get a folder with a `.litematic`, a `.schem`, a `.nbt` and a page that shows the circuit in 3D, layer by layer, and replays its trial tick by tick, as the game played it. If the circuit does not pass, Claude says so, and the files are marked “NOT VALIDATED”.
 
 It can also repair a schematic: it reproduces the fault, changes only what is needed, and lists every block to redo in your world.
 

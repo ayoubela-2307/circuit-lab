@@ -39,6 +39,7 @@ class Bench(unittest.TestCase):
         self.temp.mkdir()
         self.launches = []
         self.at_rest = lambda circuit: None
+        self.recorded = ""
 
     def fake_game(self, cases, out_dir, **options):
         self.launches.append(copy.deepcopy(cases))
@@ -53,6 +54,8 @@ class Bench(unittest.TestCase):
                 circuit = copy.deepcopy(circuit)
                 self.at_rest(circuit)
                 results[-1]["settled"] = circuit
+            if "record" in case:
+                results[-1]["recorded"] = self.recorded
             if "structure" in case:
                 self.assertTrue(Path(case["structure"]).is_absolute() and Path(case["structure"]).exists())
         return {"game_version": "26.4.1", "cases": results}
@@ -78,6 +81,23 @@ class Deliver(Bench):
         self.assertIn("26.4.1", page)
         self.assertEqual(self.options, {"timeout_s": 77})
         self.assertEqual(list(self.temp.iterdir()), [], "working folder left behind")
+
+    def test_the_page_replays_the_delivered_file(self):
+        lever, = (block for block in CASE["circuit"]["blocks"] if "lever" in block["state"])
+        self.recorded = json.dumps({"t": 5, "n": 0, "type": "block", "pos": lever["pos"], "old": "minecraft:lever[face=floor]",
+                                    "new": "minecraft:lever[face=floor,powered=true]"}) + "\n"
+        delivery = self.deliver()
+        self.assertTrue(delivery.ok, delivery.summary())
+        self.assertEqual([case["id"] for case in self.launches[-1] if case.get("record")], ["delay-game"])
+        self.assertIn('"replay":{"changes":[[5,', (delivery.folder / "plan.html").read_text(encoding="utf-8"))
+        self.assertEqual(delivery.notes, [])
+
+    def test_a_damaged_record_does_not_lose_the_delivery(self):
+        self.recorded = '{"t": 5, "type": "blo'
+        delivery = self.deliver()
+        self.assertTrue(delivery.ok, delivery.summary())
+        self.assertNotIn('"replay":', (delivery.folder / "plan.html").read_text(encoding="utf-8"))
+        self.assertIn("no replay in the 3D view", delivery.summary())
 
     def test_credits_everywhere(self):
         """The reused module is credited everywhere it goes, without anyone having to think of it."""

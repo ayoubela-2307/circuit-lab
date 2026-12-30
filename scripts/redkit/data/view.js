@@ -2,8 +2,8 @@
 (async () => {
   "use strict";
   const root = document.getElementById("view");
-  const {low, size, cells, shapes, sides, ports, textures, background, smooth} = JSON.parse(document.getElementById("view-data").textContent);
-  const canvas = root.querySelector("canvas"), slider = root.querySelector("[type=range]"), through = root.querySelector("[type=checkbox]"), info = root.querySelector(".info");
+  const {low, size, cells, shapes, sides, ports, textures, background, smooth, replay} = JSON.parse(document.getElementById("view-data").textContent);
+  const canvas = root.querySelector("canvas"), slider = root.querySelector(".cut"), through = root.querySelector("[type=checkbox]"), info = root.querySelector(".info");
   const hint = info.textContent, FIELD = Math.tan(.35), RESOLUTION = 64;
   // Kept between two drawings: otherwise, the view would be empty when printed. Opaque: the page must not show through.
   const gl = canvas.getContext("webgl2", {preserveDrawingBuffer: true, alpha: false});
@@ -67,7 +67,12 @@
 
   const grid = new Int32Array(size[0] * size[1] * size[2]).fill(-1);
   const index = (x, y, z) => x + size[0] * (z + size[2] * y);
-  for (let i = 0; i < cells.length; i += 4) grid[index(cells[i], cells[i + 1], cells[i + 2])] = cells[i + 3];
+  // The place of each cell in the grid. A trial changes what is there; ``cells`` keeps the starting state.
+  const seats = [];
+  for (let i = 0; i < cells.length; i += 4) {
+    seats.push(index(cells[i], cells[i + 1], cells[i + 2]));
+    grid[seats[i / 4]] = cells[i + 3];
+  }
   // Above the cut there is nothing left: what is below closes up.
   const at = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= size[0] || y >= slider.value || z >= size[2] ? -1
     : grid[index(x, y, z)];
@@ -83,45 +88,90 @@
   }
   const opposite = sides.map(step => sides.findIndex(other => other.every((value, i) => value === -step[i] || !value && !step[i])));
 
-  const passes = [false, true].map(blended => ({blended, array: gl.createVertexArray(), count: 0}));
+  // What stays in its cell, then what a piston moves; opaque first, because the rest is laid over it.
+  const [still, sliding] = [0, 1].map(() => [false, true].map(blended => ({blended, array: gl.createVertexArray(), count: 0})));
+  const passes = [still[0], sliding[0], still[1], sliding[1]];
 
-  /** Rebuilds the triangles of the visible layers, without the faces that their neighbour hides. */
-  function build() {
-    const vertices = [[], []], corners = [[], []];
-    for (let i = 0; i < cells.length; i += 4) {
-      const x = cells[i], y = cells[i + 1], z = cells[i + 2], shape = cells[i + 3];
-      if (y >= slider.value) continue;
-      // A wall made transparent hides nothing any more.
-      const ghost = through.checked && shapes[shape].decor;
-      for (const [texture, places, spots, cull, tint] of shapes[shape].faces) {
-        if (cull >= 0) {
-          const step = sides[cull], beside = at(x + step[0], y + step[1], z + step[2]);
-          const clear = beside >= 0 && through.checked && shapes[beside].decor && !ghost;
-          if (beside >= 0 && !clear && (shapes[beside].closed.has(opposite[cull]) || beside === shape && !looks[texture].opaque)) continue;
-        }
-        const pass = ghost || looks[texture].translucent ? 1 : 0, list = vertices[pass], first = list.length / 10;
-        for (let corner = 0; corner < 4; corner++) {
-          list.push(x + places[3 * corner], y + places[3 * corner + 1], z + places[3 * corner + 2],
-            spots[2 * corner], spots[2 * corner + 1], texture, ...tint, ghost ? .14 : 1);
-        }
-        corners[pass].push(first, first + 1, first + 2, first, first + 2, first + 3);
+  /** Adds the faces of a block to the opaque or to the blended triangles, except those that ``hidden`` refuses. */
+  function add(meshes, [x, y, z], shape, hidden) {
+    // A wall made transparent hides nothing any more.
+    const ghost = through.checked && shapes[shape].decor;
+    for (const [texture, places, spots, cull, tint] of shapes[shape].faces) {
+      if (cull >= 0 && hidden(texture, cull, ghost)) continue;
+      const {vertices, corners} = meshes[ghost || looks[texture].translucent ? 1 : 0], first = vertices.length / 10;
+      for (let corner = 0; corner < 4; corner++) {
+        vertices.push(x + places[3 * corner], y + places[3 * corner + 1], z + places[3 * corner + 2],
+          spots[2 * corner], spots[2 * corner + 1], texture, ...tint, ghost ? .14 : 1);
       }
+      corners.push(first, first + 1, first + 2, first, first + 2, first + 3);
     }
-    passes.forEach((pass, i) => {
+  }
+
+  const empty = () => [0, 1].map(() => ({vertices: [], corners: []}));
+
+  function send(meshes, group) {
+    group.forEach((pass, i) => {
       gl.bindVertexArray(pass.array);
       gl.bindBuffer(gl.ARRAY_BUFFER, pass.vertices ??= gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices[i]), gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(meshes[i].vertices), gl.DYNAMIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pass.corners ??= gl.createBuffer());
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(corners[i]), gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(meshes[i].corners), gl.DYNAMIC_DRAW);
       ["place", "spot", "tint"].forEach((name, rank) => {
         const where = gl.getAttribLocation(program, name);
         gl.enableVertexAttribArray(where);
         gl.vertexAttribPointer(where, rank === 2 ? 4 : 3, gl.FLOAT, false, 40, 12 * rank);
       });
-      pass.count = corners[i].length;
+      pass.count = meshes[i].corners.length;
     });
-    root.querySelector("output").textContent = slider.value;
-    canvas.dataset.triangles = (passes[0].count + passes[1].count) / 3;
+  }
+
+  /** Rebuilds the triangles of the visible layers, without the faces that their neighbour hides. */
+  function build() {
+    const meshes = empty();
+    for (let i = 0; i < cells.length; i += 4) {
+      const x = cells[i], y = cells[i + 1], z = cells[i + 2], shape = grid[seats[i / 4]];
+      if (shape < 0 || y >= slider.value) continue;
+      add(meshes, [x, y, z], shape, (texture, cull, ghost) => {
+        const step = sides[cull], beside = at(x + step[0], y + step[1], z + step[2]);
+        const clear = beside >= 0 && through.checked && shapes[beside].decor && !ghost;
+        return beside >= 0 && !clear && (shapes[beside].closed.has(opposite[cull]) || beside === shape && !looks[texture].opaque);
+      });
+    }
+    send(meshes, still);
+    root.querySelector(".top").textContent = slider.value;
+    canvas.dataset.triangles = (still[0].count + still[1].count) / 3;
+  }
+
+  // --- Trial: the states come from the game; between two ticks, only what a piston moves is drawn on its way
+
+  let clock = 0, applied = 0, shown = Infinity;
+
+  /** Draws the trial at this time, in ticks. ``rebuilt``: the layers or the walls changed. */
+  function show(time, rebuilt = false) {
+    clock = time;
+    if (replay) {
+      const tick = Math.floor(time);
+      if (tick < shown) {
+        seats.forEach((seat, i) => { grid[seat] = cells[4 * i + 3]; });
+        applied = 0;
+        rebuilt = true;
+      }
+      for (; applied < replay.changes.length && replay.changes[applied][0] <= tick; applied++) {
+        const changed = replay.changes[applied][1];
+        for (let i = 0; i < changed.length; i += 2) grid[seats[changed[i]]] = changed[i + 1];
+        rebuilt = true;
+      }
+      shown = tick;
+      const meshes = empty();
+      for (const [start, end, x, y, z, dx, dy, dz, shape] of replay.slides) {
+        if (time < start || time >= end) continue;
+        const left = (end - time) / (end - start), place = [x - dx * left, y - dy * left, z - dz * left];
+        if (Math.floor(place[1] + .5) < slider.value) add(meshes, place, shape, () => false);
+      }
+      send(meshes, sliding);
+      canvas.dataset.sliding = (sliding[0].count + sliding[1].count) / 3;
+    }
+    if (rebuilt) build();
     render();
   }
 
@@ -282,12 +332,60 @@
     render();
   }
 
-  root.querySelector("button").onclick = save;
-  through.onchange = build;
+  root.querySelector(".save").onclick = save;
+  through.onchange = slider.oninput = () => show(clock, true);
   slider.max = size[1];
   slider.value = size[1];
-  slider.oninput = build;
-  build();
+  show(0, true);
+  if (replay) {
+    const bar = root.querySelector(".trial"), play = bar.querySelector(".play"), line = bar.querySelector("[type=range]");
+    const {changes, slides, actions, end} = replay;
+    // Beyond this many ticks without anything new, the wait is shortened.
+    const STILL = 10, moments = [...changes.map(([t]) => t), ...actions.map(([t]) => t), ...slides.map(slide => slide[1]), end]
+      .sort((a, b) => a - b);
+    let playing = false, before = 0, ticket = 0;
+    // On a reload, some browsers put the slider back where it was.
+    line.value = 0;
+
+    const go = time => {
+      show(time);
+      const tick = Math.floor(time), last = actions.filter(([t]) => t <= tick);
+      line.value = tick;
+      bar.querySelector("output").textContent = tick;
+      const same = last.filter(([t]) => t === last[last.length - 1][0]);
+      bar.querySelector(".action").textContent = same.length ? `Tick ${same[0][0]}: ${same.map(([, words]) => words).join(", ")}` : "";
+    };
+    const set = on => { playing = on; play.textContent = on ? "Pause" : "Play"; };
+    const frame = now => {
+      if (!playing) return;
+      // A tab left in the background must not jump to the end.
+      let time = clock + Math.max(0, Math.min(now - before, 250)) / 50 * bar.querySelector("select").value;
+      before = now;
+      const next = moments.find(t => t > time) ?? end, past = moments.findLast(t => t <= time) ?? 0;
+      if (time - past > STILL / 2 && next - time > STILL / 2) time = next - STILL / 2;
+      if (time >= end) set(false);
+      go(Math.min(time, end));
+      ticket = requestAnimationFrame(frame);
+    };
+    const toggle = () => {
+      if (!playing && clock >= end) go(0);
+      set(!playing);
+      before = performance.now();
+      cancelAnimationFrame(ticket);
+      ticket = requestAnimationFrame(frame);
+    };
+    const jump = time => { set(false); go(Math.max(0, Math.min(end, time))); };
+
+    play.onclick = toggle;
+    bar.querySelector(".back").onclick = () => jump(Math.ceil(clock) - 1);
+    bar.querySelector(".next").onclick = () => jump(Math.floor(clock) + 1);
+    line.oninput = () => jump(Number(line.value));
+    canvas.addEventListener("keydown", event => {
+      if (event.key !== " ") return;
+      event.preventDefault();
+      toggle();
+    });
+  }
   new ResizeObserver(() => render()).observe(canvas);
 })().catch(error => {
   console.error(error);

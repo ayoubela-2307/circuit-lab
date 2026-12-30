@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from redkit import blocks, look, nbt, view
 from redkit.circuit import AIR, OPPOSITE, Circuit, Pos, support
 from redkit.look import DYES
+from redkit.replay import Replay
 
 LETTERS = {"repeater": "R", "comparator": "C", "redstone_torch": "T", "redstone_wall_torch": "T", "lever": "V",
            "piston": "P", "sticky_piston": "K", "observer": "O", "hopper": "H", "dropper": "D", "dispenser": "E",
@@ -227,14 +228,17 @@ def _linked(text: str) -> str:
     return re.sub(r"https://[^\s<>\"']*[^\s<>\"';]", lambda found: f'<a href="{found[0]}">{found[0]}</a>', html.escape(text))
 
 
-def pages(circuit: Circuit, title: str, note: str = "") -> dict[str, str]:
+def pages(circuit: Circuit, title: str, note: str = "", replay: Replay | None = None) -> dict[str, str]:
     """The page to share and, if the game is there, the one with its textures, which must stay on this PC."""
-    found = {"plan.html": page(circuit, title, note)}
-    return found | {"plan-game.html": page(circuit, title, note, game=True)} if view.jar() else found
+    found = {"plan.html": page(circuit, title, note, replay=replay)}
+    return found | {"plan-game.html": page(circuit, title, note, game=True, replay=replay)} if view.jar() else found
 
 
-def page(circuit: Circuit, title: str, note: str = "", game: bool = False) -> str:
-    """Standalone page: everything is inside, no network needed. ``game``: with the textures of the user's game."""
+def page(circuit: Circuit, title: str, note: str = "", game: bool = False, replay: Replay | None = None) -> str:
+    """Standalone page: everything is inside, no network needed. ``game``: with the textures of the user's game.
+
+    ``replay``: a trial recorded in game, which the 3D view can play.
+    """
     cells, legend = _symbols(circuit)
     title, note, key = map(html.escape, (title, note, " · ".join(legend)))
     ports = ", ".join(f"{name} {port.pos}" for name, port in circuit.ports.items())
@@ -244,7 +248,7 @@ def page(circuit: Circuit, title: str, note: str = "", game: bool = False) -> st
         return f"<h2>{name}</h2><ul>{items}</ul>" if lines else ""
 
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{title}</title><style>{STYLE}</style>'
-            f'<h1>{title}</h1><p class="note">{note}</p>{(view if game else look).html(circuit)}'
+            f'<h1>{title}</h1><p class="note">{note}</p>{(view if game else look).html(circuit, replay)}'
             f'<h2>Layers, from bottom to top</h2><div class="layers">{_tables(circuit, cells)}</div>'
             f'<p class="key">{KEY} Hover for the full state.<br>{key}</p>'
             + (f'<p class="key">Marked positions: {html.escape(ports)}</p>' if ports else "")

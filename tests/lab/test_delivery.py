@@ -1,4 +1,6 @@
 """Final trial: what is delivered works in game, and what does not work is not delivered."""
+import json
+import re
 import unittest
 
 from helpers import out_dir
@@ -39,6 +41,12 @@ class Delivered(unittest.TestCase):
                                    item.get("components", {}).get("minecraft:custom_name")) for item in items],
                                  [(0, 41, "minecraft:stone", None)]
                                  + [(slot, 1, "minecraft:stick", "filter") for slot in range(1, 5)])
+        page = (dest / "filter-stone" / "plan.html").read_text(encoding="utf-8")
+        data = json.loads(re.search(r'<script type="application/json"[^>]*>(.*?)</script>', page, re.DOTALL)[1])
+        self.assertTrue(data["replay"]["changes"])
+        self.assertEqual([words for _, words in data["replay"]["actions"]],
+                         [f"insert {step['count']} {step['item'].removeprefix('minecraft:')} in {step['port']}"
+                          for step in FILTER_SCENARIO["steps"] if "do" in step])
         print(f"\n{delivery.summary()}")
 
     def test_incomplete_filter_not_delivered(self):

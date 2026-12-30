@@ -53,6 +53,24 @@ class TraceInGame(unittest.TestCase):
         started = trace.at(self.traces["piston"], pos=[1, 0, 0], type="block_event")
         self.assertEqual([e["t"] for e in started], [6])
 
+    def test_one_recorded_case(self):
+        # For the replay of a delivery: only what changes, and only for the case that asks for it.
+        lamp, isolated, moving = self.cases
+        result = lab.run_cases([lamp, isolated, {**moving, "record": True}], self.out)
+        recorded = result["cases"][2].pop("recorded")
+        self.assertEqual(recorded, (self.out / "piston.trace.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual(result["cases"], self.result["cases"])
+        self.assertEqual([path.name for path in self.out.glob("*.trace.jsonl")], ["piston.trace.jsonl"])
+
+        def changes(events: list[dict]) -> list[dict]:
+            return [{key: value for key, value in e.items() if key != "n"} for e in events
+                    if e["type"] in ("block", "block_event")]
+
+        found = trace.load(self.out / "piston.trace.jsonl")
+        self.assertEqual(changes(found), changes(self.traces["piston"]))
+        self.assertEqual(len(found), len(changes(found)))
+        self.assertIn("minecraft:moving_piston", " ".join(e.get("new", "") for e in found))
+
     def test_the_record_changes_nothing(self):
         without = lab.run_cases(self.cases, self.out, trace=False)
         self.assertEqual(without["cases"], self.result["cases"])

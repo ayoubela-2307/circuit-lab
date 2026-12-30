@@ -62,6 +62,7 @@ It answers “lab ready”, or “lab unavailable” with the reason.
 - `placement`: optional. Clockwise rotation, and place of the circuit's corner in its chunk.
 - `rest: false`: a machine that runs all the time. It is exempt from the resting checks.
 - `structure`: optional, next to `circuit`. Absolute path of a `.nbt`, which the game loads and places instead of `blocks`. The lab at once compares the result with `blocks`: states, items, other data, and cells that should be empty. No rotation, no `settle`.
+- `record`: optional, `true` or `false`. Records this case even without `trace=True`, but only the changes of state and the block events, which include those of pistons. The result of the case then holds the text of `<id>.trace.jsonl` in `recorded`: `replay.read` makes a replay of it.
 - An unknown key, an ambiguous step or a scenario without any check is refused.
 
 ## Actions (`do`)

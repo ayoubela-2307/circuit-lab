@@ -31,10 +31,12 @@ public record Job(String runId, boolean trace, int startupSeconds, int timeoutSe
 
     /**
      * {@code problem} is null if the case can be read; otherwise only {@code id} and {@code problem} count.
-     * {@code structure} is the file the game places instead of the blocks, or null.
+     * {@code structure} is the file the game places instead of the blocks, or null. {@code record} asks for the
+     * record of what changes, even if the job records nothing.
      */
     public record Case(Problem problem, String id, Kind kind, Location location, Vec3i size, List<BlockSpec> blocks,
-                       Path structure, Map<String, BlockPos> ports, int maxTicks, boolean rest, List<Step> steps) {
+                       Path structure, Map<String, BlockPos> ports, int maxTicks, boolean rest, List<Step> steps,
+                       boolean record) {
     }
 
     /** {@code items} and {@code nbt} are null if they are not given, and are never both given. */
@@ -99,11 +101,12 @@ public record Job(String runId, boolean trace, int startupSeconds, int timeoutSe
     }
 
     private static Case empty(Problem problem, String id, Kind kind) {
-        return new Case(problem, id, kind, Location.DEFAULT, Vec3i.ZERO, List.of(), null, Map.of(), 0, true, List.of());
+        return new Case(problem, id, kind, Location.DEFAULT, Vec3i.ZERO, List.of(), null, Map.of(), 0, true, List.of(),
+                false);
     }
 
     private static Case readCase(String id, JsonObject json, IntFunction<Drawing> drawings, Integer[] currentStep) {
-        onlyKeys(json, "id", "circuit", "scenario", "settle", "placement", "registry", "structure");
+        onlyKeys(json, "id", "circuit", "scenario", "settle", "placement", "registry", "structure", "record");
         if (json.has("registry")) {
             require(json.size() == 2, "an export of the blocks has neither circuit nor scenario");
             return empty(null, id, Kind.REGISTRY);
@@ -111,10 +114,10 @@ public record Job(String runId, boolean trace, int startupSeconds, int timeoutSe
         Location location = json.has("placement") ? location(json.getAsJsonObject("placement")) : Location.DEFAULT;
         Drawing circuit = drawings.apply(integer(json.get("circuit")));
         if (json.has("settle")) {
-            require(!json.has("scenario") && !json.has("structure"),
-                    "a reading at rest has neither scenario nor structure");
+            require(!json.has("scenario") && !json.has("structure") && !json.has("record"),
+                    "a reading at rest has neither scenario nor structure, and is not recorded");
             return new Case(null, id, Kind.SETTLE, location, circuit.size, circuit.blocks, null, circuit.ports, 0, true,
-                    List.of());
+                    List.of(), false);
         }
 
         Path structure = json.has("structure") ? Path.of(json.get("structure").getAsString()) : null;
@@ -133,7 +136,8 @@ public record Job(String runId, boolean trace, int startupSeconds, int timeoutSe
         currentStep[0] = null;
         require(steps.stream().anyMatch(step -> step.expect() != null), "the scenario checks nothing");
         return new Case(null, id, Kind.SCENARIO, location, circuit.size, circuit.blocks, structure, circuit.ports,
-                integer(scenario.get("max_ticks")), rest, steps);
+                integer(scenario.get("max_ticks")), rest, steps,
+                json.has("record") && json.get("record").getAsBoolean());
     }
 
     private static Drawing readDrawing(JsonObject json) {

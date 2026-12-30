@@ -20,6 +20,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -29,6 +30,8 @@ public final class Trace implements AutoCloseable {
     private static final List<Trace> ACTIVE = new CopyOnWriteArrayList<>();
     /** Beyond, a forgotten clock would fill the disk. */
     private static final int MAX_EVENTS = 200_000;
+    /** What a replay needs: the states, and which piston moves what. */
+    private static final Set<String> CHANGES = Set.of("block", "block_event");
     private static final Gson GSON = new GsonBuilder().serializeNulls().create();
 
     private final Level level;
@@ -36,24 +39,29 @@ public final class Trace implements AutoCloseable {
     private final UnaryOperator<BlockPos> toDeclared;
     private final long start;
     private final BufferedWriter writer;
+    private final boolean onlyChanges;
     private long lastTick = Long.MIN_VALUE;
     private int order;
     private int events;
 
     private Trace(Level level, BoundingBox box, UnaryOperator<BlockPos> toDeclared, long start,
-                  Path file) throws IOException {
+                  Path file, boolean onlyChanges) throws IOException {
         this.level = level;
         this.box = box;
         this.toDeclared = toDeclared;
         this.start = start;
         this.writer = Files.newBufferedWriter(file);
+        this.onlyChanges = onlyChanges;
     }
 
-    /** Follows {@code box}; ticks are counted from {@code start}, positions converted by {@code toDeclared}. */
+    /**
+     * Follows {@code box}; ticks are counted from {@code start}, positions converted by {@code toDeclared}.
+     * With {@code onlyChanges}, only the changes of state and the block events, those of pistons included.
+     */
     public static Trace watch(Level level, BoundingBox box, UnaryOperator<BlockPos> toDeclared, long start,
-                              Path file) {
+                              Path file, boolean onlyChanges) {
         try {
-            Trace trace = new Trace(level, box, toDeclared, start, file);
+            Trace trace = new Trace(level, box, toDeclared, start, file, onlyChanges);
             ACTIVE.add(trace);
             return trace;
         } catch (IOException e) {
@@ -96,6 +104,9 @@ public final class Trace implements AutoCloseable {
     }
 
     private void write(BlockPos pos, String type, Consumer<JsonObject> details) {
+        if (onlyChanges && !CHANGES.contains(type)) {
+            return;
+        }
         long tick = level.getGameTime() - start;
         if (events >= MAX_EVENTS) {
             if (events == MAX_EVENTS) {

@@ -74,6 +74,17 @@ class RunCases(unittest.TestCase):
         self.assertEqual([case["circuit"] for case in written[0]["cases"]], [0, 1, 0])
         self.assertIs(cases[0]["circuit"], large)
 
+    def test_the_record_comes_with_the_result(self):
+        # Read while the lab is still booked: the next launch erases it.
+        def launch(job_path, timeout_s, startup_s):
+            for name in ("asked", "other"):
+                (self.out / f"{name}.trace.jsonl").write_text(f"of {name}, café", encoding="utf-8")
+            return self.written([{"id": name, "ok": True} for name in ("asked", "other", "invalid")])(job_path, timeout_s, startup_s)
+        cases = [{**CASE, "id": "asked", "record": True}, {**CASE, "id": "other"}, {**CASE, "id": "invalid", "record": True}]
+        with patch.object(lab, "launch", side_effect=launch):
+            found = lab.run_cases(cases, self.out)["cases"]
+        self.assertEqual([case.get("recorded") for case in found], ["of asked, café", None, None])
+
     def test_circuit_without_a_resting_state_is_not_a_lab_failure(self):
         failure = {"kind": "shake", "tick": 0, "step": None, "pos": [2, 1, 0], "expected": "lit=true",
                    "actual": "lit=false"}

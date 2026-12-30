@@ -1,11 +1,16 @@
 """Reading and summary of a tick-by-tick record."""
 import json
+from collections.abc import Iterable
 from pathlib import Path
 
 
 def load(path: Path) -> list[dict]:
     with open(path, encoding="utf-8") as lines:
-        return [json.loads(line) for line in lines]
+        return parse(lines)
+
+
+def parse(lines: Iterable[str]) -> list[dict]:
+    return [json.loads(line) for line in lines]
 
 
 def at(events: list[dict], pos=None, t: int | None = None, type: str | None = None) -> list[dict]:

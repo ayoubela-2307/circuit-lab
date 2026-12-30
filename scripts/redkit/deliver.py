@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from redkit import blocks, files, lab, plan, robust
+from redkit import blocks, files, lab, plan, replay, robust, trace
 from redkit.circuit import AIR, Circuit, changed_at_rest, differences
 
 FORMATS = ("litematic", "schem", "nbt")
@@ -22,7 +22,7 @@ class Delivery:
 
     ``notes``: the remarks of the import, the repaired blocks, then what was not read or what settling changed in the
     described circuit. ``coverage``: for a circuit that computes, the values tried. ``game_copy``: what became of the
-    copy for Litematica.
+    copy for Litematica. ``recorded``: what the lab recorded of the trial of the .nbt, for the 3D view.
     """
     ok: bool
     game_version: str
@@ -34,6 +34,7 @@ class Delivery:
     credits: str = ""
     coverage: str | None = None
     game_copy: str | None = None
+    recorded: str = field(default="", repr=False)
 
     def summary(self) -> str:
         head = f"Circuit delivered in {self.folder}" if self.ok else "Circuit not delivered"
@@ -91,14 +92,24 @@ def _tested(circuit: Circuit, scenario: dict, folder: Path, title: str, spam: di
     if failures:
         return Delivery(False, blocks.data()["game_version"], failures=failures)
 
-    reloaded[f"{name}.nbt loaded by the game"] = {**case, "id": f"{name}-game", "structure": str(paths[-1])}
+    reloaded[f"{name}.nbt loaded by the game"] = {**case, "id": f"{name}-game", "structure": str(paths[-1]), "record": True}
     tried = robust.variants(case, spam, cycles, rest_wait)
     verdict = lab.run_cases([*tried, *reloaded.values()], out_dir, **options)
     results = {result["id"]: result for result in verdict["cases"]}
     report = robust.report(case, spam, cycles, [results[variant["id"]] for variant in tried])
     failures = {label: results[tested["id"]]["failure"] for label, tested in reloaded.items()
                 if not results[tested["id"]]["ok"]}
-    return Delivery(report.ok and not failures, verdict["game_version"], files=paths, report=report, failures=failures)
+    return Delivery(report.ok and not failures, verdict["game_version"], files=paths, report=report, failures=failures,
+                    recorded=results[f"{name}-game"].get("recorded", ""))
+
+
+def _replay(recorded: str, scenario: dict) -> tuple[replay.Replay | None, list[str]]:
+    """What the view can play, from the record of a trial. Otherwise, a note that says why not."""
+    try:
+        return replay.read(trace.parse(recorded.splitlines()), scenario), []
+    except Exception as e:
+        # The trials passed: a picture of them that is missing must not lose the delivery.
+        return None, [f"no replay in the 3D view: {type(e).__name__}: {e}"]
 
 
 def lab_folder() -> Path:
@@ -210,7 +221,9 @@ def deliver(circuit: Circuit, scenario: dict, name: str, dest: Path | None = Non
         delivery.notes, delivery.credits, delivery.coverage = [*said, *rest], circuit.credit_line(), coverage
         if delivery.ok:
             delivery.folder, delivery.files = target, [target / path.name for path in delivery.files]
-            for page, content in plan.pages(circuit, title, "\n".join(delivery.details())).items():
+            played, missing = _replay(delivery.recorded, scenario)
+            delivery.notes += missing
+            for page, content in plan.pages(circuit, title, "\n".join(delivery.details()), played).items():
                 (folder / page).write_text(content, encoding="utf-8")
             _publish(folder, target)
             delivery.game_copy = _copy_to_game(delivery.files[0])

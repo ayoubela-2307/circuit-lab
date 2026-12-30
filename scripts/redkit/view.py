@@ -15,6 +15,7 @@ from typing import NamedTuple
 
 from redkit import blocks, lab
 from redkit.circuit import AIR, OPPOSITE, SIDES, Circuit
+from redkit.replay import Replay
 
 Point = tuple[float, float, float]
 
@@ -326,7 +327,7 @@ def _credited(pack: Path) -> str:
     return f"{pack.stem} ({words})" if words else pack.stem
 
 
-def html(circuit: Circuit) -> str:
+def html(circuit: Circuit, replay: Replay | None = None) -> str:
     """The view with the textures of the game, for the user alone. ``look.html`` gives the one to share."""
     path = jar()
     if path is None:
@@ -341,13 +342,27 @@ def html(circuit: Circuit) -> str:
             broken.append(pack.name)
     origin = "Mojang textures read from your game" + (f", and from {', '.join(packs.values())}" if packs else "")
     origin += ": keep this page to yourself." + (f" Unreadable, ignored: {', '.join(broken)}." if broken else "")
-    return fragment(circuit, Assets(path, packs), origin, (.62, .72, .82))
+    return fragment(circuit, Assets(path, packs), origin, (.62, .72, .82), replay=replay)
 
 
-def fragment(circuit: Circuit, assets, origin: str, background: Point, smooth: bool = False) -> str:
+def _controls(replay: Replay) -> str:
+    """The buttons that play a trial."""
+    speeds = "".join(f'<option value="{value}"{" selected" if value == .25 else ""}>{name}</option>'
+                     for value, name in ((1, "that of the game"), (.5, "1/2"), (.25, "1/4"), (.1, "1/10")))
+    return ('<div class="bar trial"><button type="button" class="play">Play</button>'
+            '<button type="button" class="back">One tick back</button><button type="button" class="next">One tick on</button>'
+            f'<label>Tick <output>0</output> <input type="range" min="0" max="{replay.end}" value="0"></label>'
+            f'<label>Speed <select>{speeds}</select></label><span class="action"></span></div>'
+            '<p class="key">“Play” replays a trial recorded in the real game, tick by tick: 20 ticks make a second. '
+            'Moments when nothing changes are shortened.'
+            + (f" The recording stopped at tick {replay.end}, before the end of the trial." if replay.cut else "") + "</p>")
+
+
+def fragment(circuit: Circuit, assets, origin: str, background: Point, smooth: bool = False,
+             replay: Replay | None = None) -> str:
     """The view, ready to go into a page: it needs neither network nor any other file.
 
-    ``assets`` gives the shape of a state and its pictures: ``Assets``, or ``look.Look``.
+    ``assets`` gives the shape of a state and its pictures: ``Assets``, or ``look.Look``. ``replay`` adds a trial to play.
     """
     sides, unknown = list(SIDES), set()
     images, textures, shapes, cells = {"": GREY}, {}, {}, []
@@ -363,11 +378,22 @@ def fragment(circuit: Circuit, assets, origin: str, background: Point, smooth: b
             unknown.add(blocks.split(state)[0].removeprefix("minecraft:"))
             return [Face("", CORNERS[side], _rectangle(0, 0, 1, 1), side, side, WHITE) for side in SIDES]
 
+    def shape(state: str) -> int:
+        return -1 if state == AIR else shapes.setdefault(state, len(shapes))
+
     low, high = circuit.corners()
-    for pos, block in circuit.blocks.items():
-        if block.state != AIR:
-            cells += [value - start for value, start in zip(pos, low)]
-            cells.append(shapes.setdefault(block.state, len(shapes)))
+    start = {pos: block.state for pos, block in circuit.blocks.items() if block.state != AIR}
+    if replay and not replay.changes:
+        replay = None
+    if replay:
+        # What a piston pushes may leave the circuit, and fill cells that start empty.
+        filled = [pos for _, pos, state in replay.changes if state != AIR] + [slide.pos for slide in replay.slides]
+        low, high = (tuple(pick(values) for values in zip(corner, *filled)) for pick, corner in ((min, low), (max, high)))
+        start |= {pos: AIR for pos in [pos for _, pos, _ in replay.changes] + filled if pos not in start}
+    for pos, state in start.items():
+        cells += [value - first for value, first in zip(pos, low)]
+        cells.append(shape(state))
+    played = replay and _played(replay, {pos: number for number, pos in enumerate(start)}, low, shape)
     listed = [{"name": state.removeprefix("minecraft:"), "decor": blocks.decor(state), "faces": [
         [textures.setdefault(face.texture, len(textures)), _short(corner for corners in face.corners for corner in corners),
          _short(value for pair in face.uv for value in pair), sides.index(face.cull) if face.cull else -1,
@@ -375,12 +401,15 @@ def fragment(circuit: Circuit, assets, origin: str, background: Point, smooth: b
     data = {"low": low, "size": [b - a + 1 for a, b in zip(low, high)], "cells": cells, "shapes": listed, "background": background, "smooth": smooth,
             "sides": list(SIDES.values()), "ports": {name: port.pos for name, port in circuit.ports.items()},
             "textures": ["data:image/png;base64," + base64.b64encode(images[name]).decode() for name in textures]}
+    if played:
+        data["replay"] = played
     # A port's name is free: it must not be able to close the tag.
     plain = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return (f'<style>{STYLE}</style>'
             '<div id="view"><canvas tabindex="0" role="img" aria-label="3D view of the circuit"></canvas>'
-            '<div class="bar"><label>Layers 1 to <output></output> <input type="range" min="1"></label>'
-            '<label><input type="checkbox"> See through the walls</label><button type="button">Save a picture</button>'
+            + (_controls(replay) if replay else "")
+            + '<div class="bar"><label>Layers 1 to <output class="top"></output> <input type="range" min="1" class="cut"></label>'
+            '<label><input type="checkbox"> See through the walls</label><button type="button" class="save">Save a picture</button>'
             '<span>North <b class="north">↑</b></span></div>'
             '<p class="key info">Drag: turn. Wheel, after a click: zoom. Right click: move. '
             'Hover: name and position.</p>'
@@ -389,6 +418,16 @@ def fragment(circuit: Circuit, assets, origin: str, background: Point, smooth: b
                if unknown else "") + '</div>'
             f'<script type="application/json" id="view-data">{plain}</script>'
             f'<script>{SCRIPT.read_text(encoding="utf-8")}</script>')
+
+
+def _played(replay: Replay, cells: dict, low: Point, shape) -> dict:
+    """The trial, with the numbers of the cells and of the shapes."""
+    changes = {}
+    for t, pos, state in replay.changes:
+        changes.setdefault(t, []).extend((cells[pos], shape(state)))
+    slides = [[slide.start, slide.end, *(value - first for value, first in zip(slide.pos, low)), *slide.step, shape(slide.state)]
+              for slide in replay.slides]
+    return {"changes": list(changes.items()), "slides": slides, "actions": replay.actions, "end": replay.end}
 
 
 def _short(values) -> list[float]:

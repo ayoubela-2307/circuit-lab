@@ -121,7 +121,7 @@ The reader is a player, not a programmer. Fill in, in this order:
 6. **Files:** absolute paths of the `.litematic`, `.schem`, `.nbt` and `plan.html`, and how to load the one they need, from [this table](docs/redkit.md#where-to-put-the-files). In survival, the materials.
 7. **Credits:** author and link of every module reused, even modified.
 
-`plan.html` shows the circuit in 3D, layer by layer, with the state of each component; the user may share it. `plan-game.html` contains the game's textures: it stays on this PC, never sent nor published.
+`plan.html` shows the circuit in 3D, layer by layer, with the state of each component, and its “Play” button replays the trial; the user may share it. `plan-game.html` contains the game's textures: it stays on this PC, never sent nor published.
 
 ## When it does not work
 
