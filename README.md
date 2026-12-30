@@ -6,6 +6,10 @@
 
 A [Claude Code](https://claude.com/claude-code) skill that designs Minecraft redstone circuits, **tries them in the real game**, and only then hands them over.
 
+![A piston bridge seen through its walls: the signal runs from the button to the pistons, the two halves meet, then go back](docs/images/bridge.gif)
+
+*A bridge it designed, replayed from its trial in the game. Slowed down, and without the wait between the two presses.*
+
 Ask for a circuit in one sentence, in any language:
 
 > Make me a hidden 2x2 door with a lever, in stone bricks.
@@ -37,7 +41,7 @@ These pictures come from the 3D page delivered with each circuit, not from a gam
 ## Install
 
 ```powershell
-git clone https://github.com/ayoubela-2307/circuit-lab.git circuit-lab
+git clone https://github.com/gablecraft/circuit-lab.git circuit-lab
 cd circuit-lab
 python install.py
 ```
@@ -84,7 +88,7 @@ Tests: `python -m unittest discover -s tests/unit` takes about a minute. `python
 
 ## Contact
 
-Circuit Lab is made and published by Ayoubela, who alone is responsible for it. For a question or a problem, use [the contact form](https://tally.so/r/aOBRx2) or [open an issue](https://github.com/ayoubela-2307/circuit-lab/issues/new).
+Circuit Lab is made and published by Ayoubela, who alone is responsible for it. For a question or a problem, use [the contact form](https://tally.so/r/aOBRx2) or [open an issue](https://github.com/gablecraft/circuit-lab/issues/new).
 
 ## License
 
