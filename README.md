@@ -62,7 +62,7 @@ A small Fabric mod starts the game's own test server, without a window. It place
 
 - Only vanilla **Minecraft Java 26.4.1**. Nothing is promised for another version, for Bedrock, or for servers that change redstone, such as Paper.
 - The lab has no player, creature or minecart: mob farms and minecart machines cannot be verified.
-- The `.litematic` and `.schem` files follow the format of these mods, but none has been opened in Litematica or WorldEdit yet.
+- One delivered `.litematic`, a 2x2 door, has been loaded in Litematica 0.30.0 for Minecraft 26.4, where it displays correctly; it has not been pasted from there. No `.schem` has been opened in WorldEdit yet.
 - In [the evaluation](docs/evaluation.md), eight requests out of eight passed with the skill, and also without it: the skill made the work shorter, not more often right. Each request was tried once.
 
 ## Find your way

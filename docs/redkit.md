@@ -301,7 +301,7 @@ On 22 December 2026, on this PC, with a Minecraft open alongside:
 
 ## Limits
 
-- The game proves the `.nbt`. The `.litematic` and the `.schem` follow the code of Litematica and the Sponge specification, but no file from redkit has been opened in these mods yet. Cross-check of 22 December 2026 with `gablecraft`, an independent reader: same blocks in the three formats written by redkit, and in the 11 real files used as witnesses (50,068 blocks, no difference). It does not read contents.
+- The game proves the `.nbt`. The `.litematic` and the `.schem` follow the code of Litematica and the Sponge specification, but the game does not test them. One delivered `.litematic`, a 2x2 door, displays correctly in Litematica 0.30.0 for Minecraft 26.4 (seen by the user, 1 January 2027; not pasted). No `.schem` has been opened in WorldEdit yet. Cross-check of 22 December 2026 with `gablecraft`, an independent reader: same blocks in the three formats written by redkit, and in the 11 real files used as witnesses (50,068 blocks, no difference). It does not read contents.
 - Everything is tested in 26.4.1, in the original game. In another version, or on a server such as Paper, which changes details of the game, the circuit is not guaranteed.
 - `attach` only connects ports that touch. With `gap`, it only places the module: the line remains to be drawn with `link`.
 - `problems` only sees missing supports. An unsuitable support, such as a chest under a wire, is refused by the lab, both when reading and when testing.
